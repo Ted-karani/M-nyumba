@@ -28,6 +28,7 @@ import LateFees from './pages/LateFees'
 import Settlements from './pages/Settlements'
 import Settlement from './pages/Settlement'
 import Reconcile from './pages/Reconcile'
+import PaybillPayments from './pages/PaybillPayments'
 import GettingStarted from './pages/GettingStarted'
 import More from './pages/More'
 import Owing from './pages/Owing'
@@ -165,6 +166,7 @@ function Screens() {
           <Route path="settlements" element={<Settlements />} />
           <Route path="settlements/:leaseId" element={<Settlement />} />
           <Route path="reconcile" element={<Reconcile />} />
+          <Route path="paybill" element={<PaybillPayments />} />
           <Route path="getting-started" element={<GettingStarted />} />
           <Route path="owing" element={<Owing />} />
           <Route path="listings" element={<Listings />} />

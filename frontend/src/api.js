@@ -661,3 +661,14 @@ export const recordFromStatement = (file, mapping, assignments) => sendForm('/re
 
 // Get the checklist, with each step ticked from the landlord's own data
 export const getGettingStarted = () => request('/getting-started')
+
+// ---------- PAYBILL PAYMENTS (RECORDED BY THEMSELVES) ----------
+
+// Whether it is on, and how many payments need a look
+export const getPaybillStatus = () => request('/paybill/status')
+// The payments that arrived: status is "all", "needs_look", "recorded" or "ignored"
+export const getPaybillPayments = (status = 'all') => request(`/paybill/payments?status=${status}`)
+// Record a payment for the tenant you chose
+export const assignPaybillPayment = (id, leaseId) => sendJson('POST', `/paybill/payments/${id}/assign`, { lease_id: leaseId })
+// Set a payment aside
+export const ignorePaybillPayment = (id) => request(`/paybill/payments/${id}/ignore`, { method: 'POST' })
