@@ -77,8 +77,26 @@ def record_payment(db: Session, owner: models.User, row: C2BPayment, lease_id: i
     row.handled_at = datetime.utcnow()
 
 
+# Tenancies of the tenant this payer was matched to before (nothing if they were matched to nobody, or to several tenants)
+def known_payer(db: Session, owner_id: int, payer_hash, active: list) -> list:
+    if not payer_hash:
+        return []
+    earlier = (
+        db.query(models.Lease.tenant_id)
+        .join(C2BPayment, C2BPayment.lease_id == models.Lease.id)
+        .filter(C2BPayment.owner_id == owner_id, C2BPayment.payer_hash == payer_hash, C2BPayment.status == "recorded")
+        .distinct()
+        .all()
+    )
+    tenants = {tenant_id for (tenant_id,) in earlier}
+    if len(tenants) != 1:
+        return []
+    only = next(iter(tenants))
+    return [lease["lease_id"] for lease in active if lease["tenant_id"] == only]
+
+
 # Decide what to do with a payment that just arrived: record it, link it, or leave it for the landlord
-def decide(db: Session, owner: models.User, row: C2BPayment, has_cents: bool) -> None:
+def decide(db: Session, owner: models.User, row: C2BPayment, has_cents: bool, payer: str = "") -> None:
     leases = owner_leases(db, owner.id)
     own_ids = {lease["lease_id"] for lease in leases}
     # Already recorded by hand with this code?
@@ -96,15 +114,32 @@ def decide(db: Session, owner: models.User, row: C2BPayment, has_cents: bool) ->
     if row.amount > rules.MAX_AUTO_AMOUNT:
         row.reason = "amount_too_large"
         return
-    if not rules.simple(row.account):
-        row.reason = "no_account"
+    active = [lease for lease in leases if lease["active"]]
+    # 1. The account typed is one tenant's house number
+    by_account = rules.match_account(row.account, active) if rules.simple(row.account) else []
+    by_phone = rules.match_phone(payer, active)
+    if len(by_account) > 1 and by_phone:
+        # The paying phone can settle which of several houses with the same number it is
+        by_account = [lease_id for lease_id in by_account if lease_id in by_phone] or by_account
+    if len(by_account) == 1:
+        record_payment(db, owner, row, by_account[0], "Paid to the Paybill, recorded automatically")
         return
-    matches = rules.match_account(row.account, [lease for lease in leases if lease["active"]])
-    if len(matches) == 1:
-        record_payment(db, owner, row, matches[0], "Paid to the Paybill, recorded automatically")
+    # 2. The paying phone is one tenant's phone
+    if len(by_phone) == 1:
+        record_payment(db, owner, row, by_phone[0], "Paid to the Paybill, recorded automatically (matched by the paying phone)")
+        return
+    # 3. The same payer was matched to one tenant before
+    by_known = known_payer(db, owner.id, row.payer_hash, active)
+    if len(by_known) == 1:
+        record_payment(db, owner, row, by_known[0], "Paid to the Paybill, recorded automatically (a payer you matched before)")
+        return
+    # 4. Not sure: the landlord decides
+    candidates = by_account or by_phone or by_known
+    if candidates:
+        row.reason = "several_matches"
+        row.candidates = json.dumps(candidates)
     else:
-        row.reason = "several_matches" if matches else "unknown_account"
-        row.candidates = json.dumps(matches)
+        row.reason = "unknown_account" if rules.simple(row.account) else "no_account"
 
 
 # Store a payment that Safaricom told us about (anything we cannot read, or that is not for a switched-on landlord, is ignored)
@@ -124,8 +159,9 @@ def handle_confirmation(db: Session, data: dict) -> None:
     row = C2BPayment(
         owner_id=owner.id, shortcode=shortcode, receipt=receipt, amount=amount, paid_on=when.date(),
         account=str(data.get("BillRefNumber", "")).strip()[:40] or None, payer_name=name[:80] or None, status="needs_look",
+        payer_hash=(str(data.get("MSISDN", "")).strip().lower() if rules.HASH.match(str(data.get("MSISDN", "")).strip()) else None),
     )
-    decide(db, owner, row, has_cents)
+    decide(db, owner, row, has_cents, str(data.get("MSISDN", "")).strip())
     db.add(row)
     try:
         db.commit()

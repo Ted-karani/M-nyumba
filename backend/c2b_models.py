@@ -28,6 +28,8 @@ class C2BPayment(Base):
     # What the tenant typed as the account, and the name M-Pesa gave
     account = Column(String, nullable=True)
     payer_name = Column(String, nullable=True)
+    # The scrambled code Safaricom sends instead of the payer's phone number (used only to recognise the same payer again)
+    payer_hash = Column(String, nullable=True, index=True)
     # "recorded" (it is in the tenant's statement), "needs_look" (the landlord decides) or "ignored"
     status = Column(String, nullable=False, default="needs_look")
     # Why it needs a look

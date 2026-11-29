@@ -57,7 +57,7 @@ export default function PaybillPayments() {
 
   // The message to give your tenants
   const message = status?.paybill_number
-    ? `When you pay your rent, use Paybill ${status.paybill_number}. For the account number, type your house number (for example A4). Your payment is then recorded for you straight away.`
+    ? `When you pay your rent, use Paybill ${status.paybill_number}. Please pay from the phone number I have for you. If someone else pays for you, tell me, or type your house number (for example A4) as the account. Your payment is then recorded for you straight away.`
     : ''
   async function copy() {
     try {
@@ -112,7 +112,7 @@ export default function PaybillPayments() {
           <div className="mt-4 flex items-start gap-3 rounded-2xl bg-cream p-4 text-sm text-ink/80">
             <Info size={18} className="mt-0.5 shrink-0 text-forest-700" />
             <p>
-              A payment is recorded by itself <span className="font-semibold">only when the account number your tenant typed is exactly one tenant’s house number</span>. Anything else waits below for you to decide. Compare the M-Pesa codes with your own M-Pesa messages, and use the statement check now and then.
+              A payment is recorded by itself <span className="font-semibold">only when it clearly belongs to one tenant: the account typed is one tenant’s house number, or the paying phone is that tenant’s phone, or you matched the same payer before</span>. Anything else waits below for you to decide. Compare the M-Pesa codes with your own M-Pesa messages, and use the statement check now and then.
             </p>
           </div>
 

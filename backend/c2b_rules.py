@@ -1,6 +1,7 @@
 # c2b_rules.py - the rules for payments that arrive on a Paybill (no database in here, so it is easy to test)
 
 # Import the tools we need
+import hashlib
 import re
 from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
@@ -55,3 +56,31 @@ def parse_amount(text):
     if not number.is_finite() or number <= 0:
         return None, False
     return int(number.quantize(Decimal(1), rounding=ROUND_HALF_UP)), number != number.to_integral_value()
+
+
+# What Safaricom sends instead of a phone number: a SHA-256 of 2547XXXXXXXX (64 letters and numbers), or a masked number
+HASH = re.compile(r"^[0-9a-fA-F]{64}$")
+MASKED = re.compile(r"^(\d{5})\*+(\d{3})$")
+
+
+# The scrambled form of a phone number written like 254711000001
+def phone_hash(phone) -> str:
+    return hashlib.sha256(str(phone).strip().encode()).hexdigest()
+
+
+# Which tenancies belong to the phone that paid? leases: [{lease_id, tenant_phone}]
+def match_phone(msisdn, leases) -> list:
+    text = str(msisdn or "").strip()
+    found = []
+    for lease in leases:
+        phone = str(lease["tenant_phone"] or "")
+        masked = MASKED.match(text)
+        if HASH.match(text):
+            same = bool(phone) and phone_hash(phone) == text.lower()
+        elif masked:
+            same = len(phone) == 12 and phone.startswith(masked.group(1)) and phone.endswith(masked.group(2))
+        else:
+            same = bool(text) and text.isdigit() and text == phone
+        if same and lease["lease_id"] not in found:
+            found.append(lease["lease_id"])
+    return found
